@@ -1,0 +1,13 @@
+# Scraped output, logs and resume checkpoint — generated locally, never committed
+data/
+
+# Python
+__pycache__/
+*.py[cod]
+*.tmp
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

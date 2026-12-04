@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ReelCrawl3seq</title>
+  <link rel="icon" href="/static/assets/logo.jpg" />
+  <link rel="stylesheet" href="/static/css/app.css" />
+  <script>
+    // Apply saved theme before first paint to avoid a flash.
+    try { const t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch {}
+  </script>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <a class="brand" href="#/dashboard">
+        <img src="/static/assets/logo.jpg" alt="" />
+        <span>
+          <strong>ReelCrawl<span class="brand-accent">3seq</span></strong>
+          <small>Scraper &amp; automation</small>
+        </span>
+      </a>
+
+      <nav class="nav">
+        <a href="#/dashboard" data-nav="dashboard">
+          <svg viewBox="0 0 24 24"><path d="M3 13h8V3H3zm10 8h8V11h-8zM3 21h8v-6H3zm10-18v6h8V3z"/></svg>
+          Dashboard
+        </a>
+        <a href="#/library" data-nav="library">
+          <svg viewBox="0 0 24 24"><path d="M4 6H2v14a2 2 0 0 0 2 2h14v-2H4zm16-4H8a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm-8 12.5v-9l6 4.5z"/></svg>
+          Library
+          <span class="nav-count" id="navLibCount">0</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-foot">
+        <div class="job-pill" id="jobPill" data-state="idle">
+          <span class="dot"></span><span id="jobPillText">Idle</span>
+        </div>
+        <button class="icon-btn" id="themeToggle" title="Toggle theme" aria-label="Toggle theme">
+          <svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.39 5.39 0 0 1-4.4 2.26 5.4 5.4 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/></svg>
+        </button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <noscript>This dashboard needs JavaScript.</noscript>
+      <div id="view"></div>
+    </main>
+  </div>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <dialog class="confirm" id="confirmDialog">
+    <form method="dialog">
+      <h3 id="confirmTitle"></h3>
+      <p id="confirmText"></p>
+      <div class="confirm-actions">
+        <button value="cancel" class="btn btn-ghost">Cancel</button>
+        <button value="ok" class="btn btn-primary" id="confirmOk">Confirm</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script>
+    if (location.protocol === "file:") {
+      document.getElementById("view").innerHTML =
+        '<div class="empty"><h2>Server not running</h2><p>Start it with <code>python main.py</code> and open <a href="http://127.0.0.1:8765/">http://127.0.0.1:8765/</a></p></div>';
+    }
+  </script>
+  <script type="module" src="/static/js/main.js"></script>
+</body>
+</html>
