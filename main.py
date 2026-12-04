@@ -78,7 +78,7 @@ def main() -> int:
     parser.add_argument("--limit", type=int, help="only process the first N items")
     parser.add_argument("--no-skip", action="store_true", help="redo items that are already done")
     parser.add_argument("--host", default="127.0.0.1", help="dashboard host")
-    parser.add_argument("--port", type=int, default=8765, help="dashboard port")
+    parser.add_argument("--port", type=int, default=8766, help="dashboard port")
     parser.add_argument("--no-browser", action="store_true", help="don't open the browser")
     args = parser.parse_args()
 
