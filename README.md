@@ -6,11 +6,11 @@
 
 **Turn a streaming catalog into clean, structured JSON: series, seasons, episodes and watch-server links, with a live web dashboard to run and monitor everything.**
 
-### ⚡ ~200,000 HTTP requests · ~350 episodes / minute · 0 failures
+### ⚡ ~200,000 HTTP requests · ~320 episodes / minute · 0 failures
 
 | 🌐 Requests per full crawl | 🚀 Speed (6 threads) | 🎬 Episodes | ⏱️ Full crawl | 🔁 Re-run |
 |:-:|:-:|:-:|:-:|:-:|
-| **~200,000** | **~13 req/s**<br>~350 episodes/min | **98,567** | **~4–5 hours** | **minutes** |
+| **~200,000** | **~12 req/s**<br>~320 episodes/min | **98,567** | **~5 hours** | **minutes** |
 
 | Step | What it requests | Requests |
 |---|---|:-:|
@@ -44,7 +44,7 @@
 ![Requests](https://img.shields.io/badge/HTTP%20requests-~200K%20per%20full%20crawl-red)
 ![Episodes](https://img.shields.io/badge/episodes%20indexed-98%2C567-brightgreen)
 ![Series](https://img.shields.io/badge/series-1%2C072-brightgreen)
-![Speed](https://img.shields.io/badge/speed-~13%20req%2Fs%20on%206%20threads-yellow)
+![Speed](https://img.shields.io/badge/speed-~12%20req%2Fs%20on%206%20threads-yellow)
 ![Mobile](https://img.shields.io/badge/dashboard-mobile%20ready-ff69b4)
 
 <!-- Contact -->
@@ -116,7 +116,7 @@ It's built for long runs over thousands of pages. It runs in parallel, **resumes
 <td width="50%" valign="top">
 
 ### ⚡ Fast, without a browser
-About **13 requests per second** on just 6 threads, or around **350 episodes a minute**, using direct calls to the site's reverse-engineered AJAX endpoints.
+About **12 requests per second** on just 6 threads, or around **320 episodes a minute**, using direct calls to the site's reverse-engineered AJAX endpoints.
 
 </td>
 </tr>
@@ -273,7 +273,7 @@ Real numbers from a crawl of the live catalog:
 | Episodes indexed | **98,567** |
 | Watch servers per episode | **1 on most series, up to 11 on newer ones** |
 | Step 2 speed (6 threads) | **~130 series / minute** (1,036 series in 8 min) |
-| Step 3 speed (6 threads) | **~350 episodes / minute**, about **13 requests / second** (1,870 episodes in 5.3 min) |
+| Step 3 speed (6 threads) | **~320 episodes / minute**, about **12 requests / second** (3,026 episodes in 9.4 min over two runs) |
 | Failed items during these runs | **0** |
 
 **Requests per step:**
@@ -285,13 +285,13 @@ Real numbers from a crawl of the live catalog:
 | 3. Servers | 1 watch page + 1 AJAX call per server: **2 per episode** usually, up to 12 | **~200,000** |
 | **Full crawl** | | **~200,000 HTTP requests** |
 
-At 6 threads, a full crawl from scratch takes about 4–5 hours. A re-run afterwards takes minutes, because only new or missing items are fetched. Raise `--workers` to go faster, or lower it to be gentler on the site.
+At 6 threads, a full crawl from scratch takes about 5 hours. A re-run afterwards takes minutes, because only new or missing items are fetched. Raise `--workers` to go faster, or lower it to be gentler on the site.
 
 **Optimizations:**
 
 - **No browser:** direct HTTP calls to the AJAX endpoints instead of rendering pages in Chromium. Each request costs a few KB, not hundreds of MB of browser memory.
 - **Parallel:** a thread pool runs up to 20 requests at a time, tunable per run.
-- **No idle threads:** step 3 puts every episode of every season into one shared pool, so threads never wait for the last episode of a season. This alone made it ~44% faster (245 → 350 episodes/min on the same 6 threads).
+- **No idle threads:** step 3 puts every episode of every season into one shared pool, so threads never wait for the last episode of a season. This alone made it ~30% faster (245 → 320 episodes/min on the same 6 threads).
 - **No wasted requests:**
   - The active season's episodes are read from the series page that's already downloaded.
   - A season whose cover is the same as the main poster reuses the bytes instead of downloading it again.
