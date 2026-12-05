@@ -16,12 +16,39 @@ from __future__ import annotations
 import collections
 import os
 import shutil
+import struct
 from typing import TYPE_CHECKING
 
 from . import storage
 
 if TYPE_CHECKING:
     from .jobs import JobManager
+
+
+def _image_pixels(path: str) -> int:
+    """Width × height of a JPEG or PNG (the site serves both, all saved as cover.jpg). 0 if unknown."""
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+    except OSError:
+        return 0
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        w, h = struct.unpack(">II", data[16:24])
+        return w * h
+    i = 2
+    while data[:2] == b"\xff\xd8" and i + 9 < len(data):
+        if data[i] != 0xFF:
+            i += 1
+            continue
+        marker = data[i + 1]
+        if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):  # start-of-frame
+            h, w = struct.unpack(">HH", data[i + 5:i + 9])
+            return w * h
+        if marker in (0xD8, 0x01) or 0xD0 <= marker <= 0xD7:  # markers with no length
+            i += 2
+            continue
+        i += 2 + struct.unpack(">H", data[i + 2:i + 4])[0]
+    return 0
 
 
 class _Copy:
@@ -36,8 +63,10 @@ class _Copy:
     def episodes(self) -> list[dict[str, object]]:
         return self.data.get("episodes") or []  # type: ignore[return-value]
 
-    def score(self) -> tuple[int, int]:
-        return sum(storage.is_episode_complete(e) for e in self.episodes), len(self.episodes)
+    def score(self) -> tuple[int, int, int]:
+        """Most episodes with servers, then most episodes, then the sharpest cover (most pixels)."""
+        cover = _image_pixels(os.path.join(self.path, "cover.jpg"))
+        return sum(storage.is_episode_complete(e) for e in self.episodes), len(self.episodes), cover
 
 
 def _load_copies(series_root: str) -> list[_Copy]:
@@ -111,13 +140,26 @@ def _move(src: str, dst: str) -> None:
     shutil.move(src, dst)
 
 
-def run_dedupe(job: JobManager, **_: object) -> None:
+def _discard(path: str, trash_path: str, delete: bool) -> None:
+    """Remove a duplicate copy: park it in _duplicates/, or delete it for good."""
+    if delete:
+        shutil.rmtree(path)
+    else:
+        _move(path, trash_path)
+
+
+def run_dedupe(job: JobManager, dry_run: bool = False, delete: bool = False, **_: object) -> None:
+    """Merge duplicate series folders.
+
+    dry_run: only report what would change, touch nothing.
+    delete:  delete extra copies instead of moving them to data/_duplicates/.
+    """
     root = job.paths.series_root
     trash = os.path.join(job.paths.root, "_duplicates")
     copies = _load_copies(root)
     groups = [g for g in _group_series(copies) if len(g) > 1 or _pick_name(g) != g[0]]
 
-    job.begin_stage("Merging duplicate folders", total=len(groups))
+    job.begin_stage("Checking duplicates" if dry_run else "Merging duplicate folders", total=len(groups))
     job.log(f"Found {len(copies):,} season folders in {len({c.series for c in copies}):,} series folders.")
     if not groups:
         job.log("No duplicates found. Every show already has one folder.", "success")
@@ -127,7 +169,7 @@ def run_dedupe(job: JobManager, **_: object) -> None:
     for c in copies:
         by_series[c.series].append(c)
 
-    moved_dupes = 0
+    dupes = 0
     for group in groups:
         if not job.proceed():
             break
@@ -135,21 +177,30 @@ def run_dedupe(job: JobManager, **_: object) -> None:
         target = os.path.join(root, name)
         members = [c for s in group for c in by_series[s]]
 
-        # Same season in several folders: keep the most complete copy, park the rest.
+        # Same season in several folders: keep the most complete copy, drop the rest.
         by_id: dict[str, list[_Copy]] = collections.defaultdict(list)
         keep: list[_Copy] = []
         for c in members:
             sid = c.data.get("season_id")
             (by_id[str(sid)] if sid is not None else keep).append(c)
+        group_dupes = 0
         for same in by_id.values():
             best = max(same, key=_Copy.score)
             others = [c for c in same if c is not best]
+            keep.append(best)
+            group_dupes += len(others)
+            if dry_run:
+                continue
             if _merge_servers(best, others):
                 storage.write_json(os.path.join(best.path, "info.json"), best.data)
             for c in others:
-                _move(c.path, os.path.join(trash, c.series, os.path.basename(c.path)))
-                moved_dupes += 1
-            keep.append(best)
+                _discard(c.path, os.path.join(trash, c.series, os.path.basename(c.path)), delete)
+        dupes += group_dupes
+
+        if dry_run:
+            job.tick()
+            job.log(f"Would merge into '{name}': {', '.join(group)} ({group_dupes} duplicate seasons)", "warn")
+            continue
 
         # Move every kept season into the show's folder, renamed after the show.
         os.makedirs(target, exist_ok=True)
@@ -160,20 +211,21 @@ def run_dedupe(job: JobManager, **_: object) -> None:
             if os.path.normcase(os.path.abspath(dst)) != os.path.normcase(os.path.abspath(c.path)):
                 _move(c.path, dst)
 
-        # Old series folders are now empty (or hold only leftovers): park whatever is left.
+        # Old series folders are now empty (or hold only leftovers).
         for s in group:
             old = os.path.join(root, s)
             if os.path.normcase(old) == os.path.normcase(target) or not os.path.isdir(old):
                 continue
             if os.listdir(old):
-                _move(old, os.path.join(trash, s + " (leftovers)"))
+                _discard(old, os.path.join(trash, s + " (leftovers)"), delete)
             else:
                 os.rmdir(old)
 
         job.tick()
         job.log(f"Merged into '{name}': {', '.join(group)}", "success")
 
-    job.log(
-        f"Done: {len(groups):,} shows merged, {moved_dupes:,} duplicate season copies moved to data/_duplicates/.",
-        "success",
-    )
+    if dry_run:
+        job.log(f"Preview: {len(groups):,} shows to merge, {dupes:,} duplicate season copies. Nothing was changed.", "success")
+    else:
+        where = "deleted" if delete else "moved to data/_duplicates/"
+        job.log(f"Done: {len(groups):,} shows merged, {dupes:,} duplicate season copies {where}.", "success")

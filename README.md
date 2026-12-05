@@ -399,6 +399,18 @@ python main.py retry "<series folder name>"                      # re-extract it
 python main.py dedupe                                            # merge duplicate folders into one per show
 ```
 
+**Remove duplicates.** The site lists one show under several pages (one per season, dubbed, subbed, sometimes two spellings), and each page carries all the show's seasons. New runs already save each season once; for data from older runs:
+
+```bash
+python remove_duplicates.py                        # preview, then asks before changing anything
+python remove_duplicates.py "E:\path\to\data"     # any data folder (or its series_download folder)
+python remove_duplicates.py --dry-run              # preview only
+python remove_duplicates.py --yes --delete         # no question, delete extra copies instead of moving them
+```
+
+It keeps one folder per show named after the show, keeps the most complete copy of each season (servers merged in from the other copies, sharpest poster), and moves the extra copies to `data/_duplicates/` unless you pass `--delete`.
+
+
 | Option | Default | Meaning |
 |---|---|---|
 | `--workers N` | `6` | Parallel requests (1–20) |
@@ -480,6 +492,7 @@ Metadata keys are kept exactly as the site writes them (in Arabic). A server who
 ```
 .
 ├── main.py                 # Entry point: dashboard or CLI commands
+├── remove_duplicates.py    # Merge duplicate series folders (preview, confirm, apply)
 │
 ├── extractor/              # The scraping engine (no UI code)
 │   ├── config.py           #   Settings: site URL, timeouts, workers, data paths
@@ -602,7 +615,7 @@ It is now available through `POST /api/start {"mode": "covers"}`. Add it to `COM
 | `Address already in use` | Another instance is running. Close it or use `--port 9000` |
 | *"sitemap.json not found"* | Run step 1 (**Fetch sitemap**) before step 2 |
 | Many `Failed to fetch` errors | The site is rate-limiting you. Lower `--workers`, then rerun. Finished items are skipped |
-| The same show appears in several folders | Data from an older version. Run `python main.py dedupe` (or **Merge duplicates** in the dashboard): one folder per show, extra copies go to `data/_duplicates/` |
+| The same show appears in several folders | Data from an older version. Run `python remove_duplicates.py` (or **Merge duplicates** in the dashboard): one folder per show, extra copies go to `data/_duplicates/` |
 | A run seems to skip everything | Items are already complete. Use **Reset checkpoint** or `--no-skip` to redo them |
 | Episodes show *"No servers extracted yet"* | Open the series and click **Re-extract missing**, or **Retry** on one episode |
 | Nothing parses after a site update | The site changed its markup. Update the matching function in `extractor/parsers.py` |
