@@ -70,7 +70,10 @@ export function render(view) {
         <section class="card">
           <div class="card-head">
             <div><h2>Batch pipeline</h2><p>Run steps one by one, or all at once.</p></div>
-            <button class="btn btn-ghost btn-sm" id="resetBtn" data-busy title="Clear the saved resume checkpoint">Reset checkpoint</button>
+            <div class="card-actions">
+              <button class="btn btn-ghost btn-sm" id="dedupeBtn" data-busy title="Merge folders of the same show (same season_id) into one">Merge duplicates</button>
+              <button class="btn btn-ghost btn-sm" id="resetBtn" data-busy title="Clear the saved resume checkpoint">Reset checkpoint</button>
+            </div>
           </div>
           <div class="card-body">
             <div class="settings">
@@ -166,6 +169,15 @@ export function render(view) {
     btn.addEventListener("click", async () => {
       try { await api[btn.dataset.ctrl](); store.refreshStatus(); } catch (e) { toast(e.message, "err"); }
     }));
+
+  $("#dedupeBtn", view).addEventListener("click", async () => {
+    const ok = await confirmDialog(
+      "Merge duplicate folders?",
+      "Seasons saved in more than one folder are merged into one folder per show. Extra copies are moved to data/_duplicates/, nothing is deleted.",
+      "Merge",
+    );
+    if (ok) start({ mode: "dedupe" });
+  });
 
   $("#resetBtn", view).addEventListener("click", async () => {
     const ok = await confirmDialog("Reset checkpoint?", "The next run will re-check every series from the start.", "Reset");

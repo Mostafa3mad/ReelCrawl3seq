@@ -8,7 +8,7 @@ import threading
 import time
 from datetime import datetime
 
-from . import pipeline, storage
+from . import dedupe, pipeline, storage
 from .config import DEFAULT_WORKERS, MAX_LOG_LINES, MAX_WORKERS, DataPaths
 
 # mode name → function in pipeline.py that runs it
@@ -19,6 +19,7 @@ MODES = {
     "full": pipeline.run_full,
     "single_series": pipeline.run_single_series,
     "retry_series": pipeline.run_retry_series,
+    "dedupe": dedupe.run_dedupe,
 }
 
 

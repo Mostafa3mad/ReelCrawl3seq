@@ -11,6 +11,7 @@ Terminal only (same steps as the dashboard buttons):
     python main.py full                 1 → 2 → 3
     python main.py series <URL>         one series by its URL (download + servers)
     python main.py retry <FOLDER>       re-extract missing servers of one downloaded series
+    python main.py dedupe               merge duplicate series folders into one folder per show
 
 Common options: --workers N  --limit N  --no-skip (redo items already done)
 """
@@ -30,6 +31,7 @@ COMMANDS = {
     "full": ("full", False),
     "series": ("single_series", True),
     "retry": ("retry_series", True),
+    "dedupe": ("dedupe", False),
 }
 
 

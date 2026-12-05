@@ -292,6 +292,7 @@ At 6 threads, a full crawl from scratch takes about 5 hours. A re-run afterwards
 - **No browser:** direct HTTP calls to the AJAX endpoints instead of rendering pages in Chromium. Each request costs a few KB, not hundreds of MB of browser memory.
 - **Parallel:** a thread pool runs up to 20 requests at a time, tunable per run.
 - **No idle threads:** step 3 puts every episode of every season into one shared pool, so threads never wait for the last episode of a season. This alone made it ~30% faster (245 → 320 episodes/min on the same 6 threads).
+- **Each season once:** the site lists one show under several pages (one per season, dubbed, subbed, even two spellings), and every page carries all the show's seasons. Seasons are keyed by `season_id`, so each one is downloaded and scraped once, into one folder per show.
 - **No wasted requests:**
   - The active season's episodes are read from the series page that's already downloaded.
   - A season whose cover is the same as the main poster reuses the bytes instead of downloading it again.
@@ -395,6 +396,7 @@ python main.py full                     # 1 → 2 → 3
 
 python main.py series https://u.3seq.cam/video/series/<slug>/    # one series, end to end
 python main.py retry "<series folder name>"                      # re-extract its missing episodes
+python main.py dedupe                                            # merge duplicate folders into one per show
 ```
 
 | Option | Default | Meaning |
@@ -600,6 +602,7 @@ It is now available through `POST /api/start {"mode": "covers"}`. Add it to `COM
 | `Address already in use` | Another instance is running. Close it or use `--port 9000` |
 | *"sitemap.json not found"* | Run step 1 (**Fetch sitemap**) before step 2 |
 | Many `Failed to fetch` errors | The site is rate-limiting you. Lower `--workers`, then rerun. Finished items are skipped |
+| The same show appears in several folders | Data from an older version. Run `python main.py dedupe` (or **Merge duplicates** in the dashboard): one folder per show, extra copies go to `data/_duplicates/` |
 | A run seems to skip everything | Items are already complete. Use **Reset checkpoint** or `--no-skip` to redo them |
 | Episodes show *"No servers extracted yet"* | Open the series and click **Re-extract missing**, or **Retry** on one episode |
 | Nothing parses after a site update | The site changed its markup. Update the matching function in `extractor/parsers.py` |

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import concurrent.futures
 import os
+import threading
 from typing import TYPE_CHECKING, Callable
 
 from . import site, storage
@@ -78,20 +79,61 @@ def run_sitemap(job: JobManager, workers: int, limit: int | None = None, **_: ob
 # ================================================================ 2. series & episodes
 
 
-def download_series(job: JobManager, item: dict[str, object], skip_existing: bool) -> list[str]:
+class SeasonRegistry:
+    """Makes sure each season is downloaded once per run, into one folder per show.
+
+    The site lists the same show under several pages (one per season, dubbed,
+    subbed, sometimes two spellings), and every one of those pages carries the
+    tabs of *all* the show's seasons. Seasons are therefore keyed by season_id:
+    a season already claimed in this run is skipped, and a season already on
+    disk is updated in place.
+    """
+
+    def __init__(self, series_root: str) -> None:
+        self.lock = threading.Lock()
+        self.on_disk = storage.season_index(series_root)  # season_id → season folder
+        self.claimed: set[str] = set()
+
+    def claim(self, seasons: list[dict[str, object]]) -> list[dict[str, object]]:
+        """Return the seasons nobody has taken yet in this run, and take them."""
+        with self.lock:
+            free = [s for s in seasons if s.get("id") is None or str(s["id"]) not in self.claimed]
+            self.claimed.update(str(s["id"]) for s in free if s.get("id") is not None)
+            return free
+
+    def folder_of(self, season_id: object) -> str | None:
+        with self.lock:
+            return self.on_disk.get(str(season_id)) if season_id is not None else None
+
+    def remember(self, season_id: object, folder: str) -> None:
+        if season_id is not None:
+            with self.lock:
+                self.on_disk.setdefault(str(season_id), folder)
+
+
+def download_series(job: JobManager, item: dict[str, object], skip_existing: bool, registry: SeasonRegistry) -> list[str]:
     """Fetch one series: every season's episode list, cover and details. Returns the info.json paths."""
     page = site.SeriesPage(str(item["url"]))
     series_title = str(page.details["title"] or item.get("title") or "series")
-    base_name = storage.sanitize_name(storage.strip_dub_sub_suffix(series_title))
-    series_dir = os.path.join(job.paths.series_root, base_name)
+    all_seasons = page.seasons()
+    seasons = registry.claim(all_seasons)
+    if not seasons:
+        job.log(f"Skipped duplicate page (its seasons are already fetched): {series_title}")
+        return []
+
+    # One folder per show: reuse the folder of a season we already have, else the show's main name.
+    known = next((registry.folder_of(s.get("id")) for s in all_seasons if registry.folder_of(s.get("id"))), None)
+    series_dir = os.path.dirname(known) if known else os.path.join(
+        job.paths.series_root, storage.sanitize_name(storage.main_series_name(series_title))
+    )
+    base_name = os.path.basename(series_dir)
     os.makedirs(series_dir, exist_ok=True)
 
     main_cover_url = page.details["poster_url"] or item.get("image")
     main_cover_bytes: bytes | None = None
-    used_folders: set[str] = set()
     info_paths: list[str] = []
 
-    for idx, season in enumerate(page.seasons(), start=1):
+    for season in seasons:
         if not job.proceed():
             break
 
@@ -107,12 +149,11 @@ def download_series(job: JobManager, item: dict[str, object], skip_existing: boo
                 except Exception:
                     pass
 
-        folder = storage.sanitize_name(f"{base_name} {season['name']}", fallback=f"Season_{idx}")
-        if folder in used_folders:
-            folder = f"{folder}_{idx}"
-        used_folders.add(folder)
-        season_dir = os.path.join(series_dir, folder)
+        season_dir = registry.folder_of(season.get("id")) or os.path.join(
+            series_dir, storage.season_folder_name(series_dir, base_name, str(season["name"]), season.get("id"))
+        )
         os.makedirs(season_dir, exist_ok=True)
+        registry.remember(season.get("id"), season_dir)
 
         # Cover: reuse the main poster's bytes when the season shares it.
         cover_url = details["poster_url"] or main_cover_url
@@ -166,10 +207,12 @@ def run_episodes(job: JobManager, workers: int, skip_existing: bool = True, limi
         job.log("All series in range are already completed.", "success")
         return True
 
+    registry = SeasonRegistry(job.paths.series_root)
+
     def task(item: dict[str, object]) -> bool:
         if not job.proceed():
             return False
-        download_series(job, item, skip_existing)
+        download_series(job, item, skip_existing, registry)
         return True
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
@@ -334,7 +377,7 @@ def run_single_series(job: JobManager, workers: int, skip_existing: bool = True,
 
     job.begin_stage("Single series: fetching seasons", total=1)
     job.log(f"Fetching series: {url}")
-    info_paths = download_series(job, {"url": url}, skip_existing)
+    info_paths = download_series(job, {"url": url}, skip_existing, SeasonRegistry(job.paths.series_root))
     job.log(f"Saved {len(info_paths)} season(s).")
 
     def on_episode(ep: dict[str, object], error: Exception | None) -> None:

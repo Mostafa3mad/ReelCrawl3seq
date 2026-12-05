@@ -7,6 +7,7 @@ Modules, from lowest to highest level:
     site         fetch + parse: one function per thing we ask the site
     storage      files in data/: info.json, covers, checkpoint, library views
     pipeline     the extraction steps (sitemap → episodes → servers)
+    dedupe       merge duplicate series folders (same season_id) into one per show
     jobs         JobManager: runs a step in the background with progress/pause/stop
 """
 

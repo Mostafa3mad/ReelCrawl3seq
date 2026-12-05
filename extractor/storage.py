@@ -25,6 +25,30 @@ def strip_dub_sub_suffix(title: str) -> str:
     return cleaned.strip(" -–—") or title
 
 
+_SEASON_PART = re.compile(r"\s+(?:ال)?موسم(?:\s.*)?$")
+
+
+def main_series_name(title: str) -> str:
+    """The show's own name, without season or dub/sub words.
+
+    'مسلسل أبي الموسم الثاني مدبلج' → 'مسلسل أبي'. The site lists one show under
+    several pages like these, so they must all map to the same folder.
+    """
+    name = strip_dub_sub_suffix(title)
+    short = strip_dub_sub_suffix(_SEASON_PART.sub("", name).strip(" -–—"))
+    return short if short and short != "مسلسل" else name
+
+
+def season_folder_name(series_dir: str, series_name: str, season_name: str, season_id: object) -> str:
+    """Folder for one season inside its series folder, never clashing with a different season."""
+    folder = sanitize_name(f"{series_name} {season_name}")
+    path = os.path.join(series_dir, folder)
+    existing = read_json(os.path.join(path, "info.json"))
+    if os.path.isdir(path) and isinstance(existing, dict) and str(existing.get("season_id")) != str(season_id):
+        folder = sanitize_name(f"{folder} ({season_id})")
+    return folder
+
+
 def safe_join(root: str, *parts: str) -> str | None:
     """Join under `root`, or None if the result would escape it (e.g. '../')."""
     root_abs = os.path.abspath(root)
@@ -96,6 +120,16 @@ def find_info_files(root: str) -> list[str]:
         if "info.json" in files
     ]
     return sorted(found)
+
+
+def season_index(series_root: str) -> dict[str, str]:
+    """season_id → its season folder, for every downloaded season that has an id."""
+    index: dict[str, str] = {}
+    for path in find_info_files(series_root):
+        data = read_json(path)
+        if isinstance(data, dict) and data.get("season_id") is not None:
+            index.setdefault(str(data["season_id"]), os.path.dirname(path))
+    return index
 
 
 def series_info_files(series_dir: str) -> list[str]:
